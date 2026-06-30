@@ -1,6 +1,7 @@
 import { loadConfig } from './config.js'
 import { Runner } from './runner.js'
 import { MockAdapter } from './adapters/mock.js'
+import { ClaudeCodeAdapter } from './adapters/claude-code.js'
 import type { ExecutorAdapter } from './adapters/types.js'
 
 async function main(): Promise<void> {
@@ -8,7 +9,7 @@ async function main(): Promise<void> {
 
   const adapterRegistry: Record<string, ExecutorAdapter> = {
     mock: new MockAdapter(),
-    // local_claude_code: new ClaudeCodeAdapter(),  // M-003B
+    local_claude_code: new ClaudeCodeAdapter(),
     // local_codex: new CodexAdapter(),             // M-003C
     // api_openrouter: new OpenRouterAdapter(),     // M-003E
     // api_openai: new OpenAIAdapter(),             // M-003E
