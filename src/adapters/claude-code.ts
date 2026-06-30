@@ -119,7 +119,7 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
     // Quick version check
     try {
       const version = await runCommand(this.claudePath, ['--version'], { timeoutMs: 5000 })
-      if (!version.stdout.includes('claude')) {
+      if (!version.stdout.toLowerCase().includes('claude') && !/^\d+\.\d+/.test(version.stdout.trim())) {
         return { available: false, reason: `Unexpected version output: ${version.stdout}` }
       }
     } catch (err) {
@@ -233,9 +233,11 @@ function runCommand(
   opts: { timeoutMs?: number; cwd?: string } = {},
 ): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
+    // .cmd files on Windows require shell:true to execute
+    const needsShell = process.platform === 'win32' && bin.toLowerCase().endsWith('.cmd')
     const proc = spawn(bin, args, {
       cwd: opts.cwd,
-      shell: false,
+      shell: needsShell,
       env: process.env,
     })
     let stdout = ''
@@ -265,11 +267,11 @@ function runClaudeP(
   onChunk: (chunk: string) => void,
 ): Promise<{ exitCode: number; stderr: string }> {
   return new Promise((resolve, reject) => {
-    // claude -p reads prompt from stdin when no argument given,
-    // or via --print flag with argument. Use stdin for safety (no shell quoting issues).
+    // claude -p reads prompt from stdin. .cmd files on Windows require shell:true.
+    const needsShell = process.platform === 'win32' && claudePath.toLowerCase().endsWith('.cmd')
     const proc = spawn(claudePath, ['-p', '--output-format', 'text'], {
       cwd,
-      shell: false,
+      shell: needsShell,
       env: process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
     })

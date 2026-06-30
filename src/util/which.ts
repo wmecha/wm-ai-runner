@@ -9,8 +9,15 @@ export async function which(name: string): Promise<string | null> {
     const isWin = process.platform === 'win32'
     const cmd = isWin ? 'where' : 'which'
     const { stdout } = await execFileAsync(cmd, [name], { timeout: 3000 })
-    const line = stdout.trim().split('\n')[0].trim()
-    return line || null
+    const lines = stdout.trim().split('\n').map((l) => l.trim()).filter(Boolean)
+    if (lines.length === 0) return null
+
+    // On Windows, prefer the .cmd wrapper — it's what the shell resolves to
+    if (isWin) {
+      const cmdLine = lines.find((l) => l.toLowerCase().endsWith('.cmd'))
+      return cmdLine ?? lines[0]
+    }
+    return lines[0]
   } catch {
     return null
   }
