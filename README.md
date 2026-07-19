@@ -143,6 +143,45 @@ The `mock` executor type simulates a job without doing real work. Used for:
 - Verifying registration, claiming, artifact submission, and completion flows
 - Concurrency and lease expiry tests
 
+### Claude Code Adapter (`local_claude_code`) — M-003B
+
+Runs `claude -p` as a local subprocess. **Authentication: subscription_cli**
+(the machine's Claude subscription). **Billing: subscription-authenticated —
+not "zero cost"**; no per-call API-key billing, but work consumes the
+subscription allowance.
+
+### Codex Adapter (`local_codex`) — M-003C
+
+Runs `codex exec` as a local subprocess. Requires Codex CLI >= 0.144
+(`npm i -g @openai/codex`) logged in with the approved account
+(`codex login status` must report a logged-in state — e.g. "Logged in using
+ChatGPT"). **Authentication: subscription_cli. Billing:
+subscription-authenticated.** No OpenAI API key is read or injected.
+
+Behaviour:
+- `--json` JSONL events drive structured progress; `thread.started.thread_id`
+  is captured as the CLI execution-session id and reported in artifact
+  metadata (`codex_thread_id`) for session association and same-session
+  revision (`payload.codex_thread_id` → `codex exec … resume <id>`).
+- Repo jobs (`payload.repo_work: true` + `payload.repo_path`) run inside an
+  isolated git worktree on branch `wm/job-<id>` with `workspace-write`
+  sandbox; non-repo jobs default to `read-only` sandbox.
+- The prompt is the job's bounded context package (`payload.prompt`) plus a
+  mandatory structured response envelope (message / proposed_actions /
+  questions / blockers / artifacts / checkpoint / requires_human_approval).
+  The envelope is submitted as a `runner_envelope` artifact with executor
+  metadata: executor, provider, authentication_mode, billing_mode, model
+  (from `~/.codex/config.toml`, else `unknown`), CLI version, local_process.
+- Failures are classified (`authentication_required`, `rate_limited`,
+  `quota_exhausted`, `offline`, `degraded`, `unknown`) so the runner can act
+  per executor policy; quota exhaustion is never inferred from generic
+  failures.
+- Timeout (default 20 min, payload-overridable, clamped 1–60 min) kills the
+  subprocess (SIGTERM→SIGKILL); the thread id remains resumable.
+- All reported output passes secret redaction (incl. `tos_live_*` tokens).
+- The adapter never completes the parent task — job state belongs to the
+  runner protocol; task lifecycle stays in Task Ops behind human review.
+
 ---
 
 ## Workspace Security

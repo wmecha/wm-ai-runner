@@ -1,6 +1,9 @@
 // ClaudeCodeAdapter — M-003B
 // Runs `claude -p` (Claude Code CLI headless mode) as a subprocess.
-// Zero API cost — uses the Claude subscription on this machine.
+// Authentication: subscription_cli — uses the Claude subscription this
+// machine is logged in with. Billing mode is "subscription-authenticated",
+// NOT "zero cost": no per-call API-key billing, but the work consumes the
+// subscription's usage allowance.
 // The adapter receives a ClaimedJob from the runner, builds a prompt
 // from the job's payload and skill_code, streams output back as progress,
 // and returns the finished text as an artifact.

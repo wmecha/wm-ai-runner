@@ -19,6 +19,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /Bearer\s+[A-Za-z0-9\-._~+/]+=*/g,
   /eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g,  // JWTs
   /sk-[A-Za-z0-9]{20,}/g,   // OpenAI-style keys
+  /tos_live_[A-Za-z0-9]{8,}/g,  // Task Ops agent/service tokens
 ]
 
 export function redactSecrets(text: string): string {
