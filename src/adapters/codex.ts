@@ -276,11 +276,14 @@ interface CodexRunOptions {
   timeoutMs: number
 }
 
-export function buildCodexArgs(opts: Pick<CodexRunOptions, 'cwd' | 'sandbox' | 'resumeThreadId'>): string[] {
+export function buildCodexArgs(opts: Pick<CodexRunOptions, 'sandbox' | 'resumeThreadId'>): string[] {
+  // No --cd: the working root comes from the subprocess cwd. On Windows the
+  // .cmd wrapper needs shell:true, where cmd.exe re-splits joined args — a
+  // spaced path passed via --cd gets fragmented and codex fails with
+  // "The system cannot find the file specified (os error 2)".
   const args = [
     'exec',
     '--skip-git-repo-check',
-    '--cd', opts.cwd,
     '-s', opts.sandbox,
     '--json',
     '--color', 'never',
@@ -393,7 +396,7 @@ export class CodexAdapter implements ExecutorAdapter {
     const timeoutMs = Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Number.isFinite(rawTimeout) ? rawTimeout : DEFAULT_TIMEOUT_MS))
 
     const prompt = buildCodexPrompt(job)
-    const args = buildCodexArgs({ cwd: runDir, sandbox, resumeThreadId })
+    const args = buildCodexArgs({ sandbox, resumeThreadId })
 
     onProgress(`spawning codex exec (sandbox=${sandbox}${resumeThreadId ? `, resume=${resumeThreadId.slice(0, 8)}…` : ''})`, 10)
 

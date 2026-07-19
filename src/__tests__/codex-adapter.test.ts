@@ -126,7 +126,7 @@ describe('parseCodexEnvelope', () => {
 
 describe('buildCodexArgs', () => {
   it('places global flags before the resume subcommand (CLI 0.144 parsing)', () => {
-    const args = buildCodexArgs({ cwd: 'C:/work', sandbox: 'read-only', resumeThreadId: 'thread-1' })
+    const args = buildCodexArgs({ sandbox: 'read-only', resumeThreadId: 'thread-1' })
     const resumeIdx = args.indexOf('resume')
     expect(resumeIdx).toBeGreaterThan(-1)
     expect(args.indexOf('--json')).toBeLessThan(resumeIdx)
@@ -135,7 +135,7 @@ describe('buildCodexArgs', () => {
   })
 
   it('omits resume for fresh sessions', () => {
-    const args = buildCodexArgs({ cwd: 'C:/work', sandbox: 'workspace-write', resumeThreadId: null })
+    const args = buildCodexArgs({ sandbox: 'workspace-write', resumeThreadId: null })
     expect(args).not.toContain('resume')
     expect(args).toContain('workspace-write')
   })
