@@ -564,6 +564,16 @@ export class CodexAdapter implements ExecutorAdapter {
     }
   }
 
+  /** Non-secret runtime descriptor for the heartbeat auth registry. */
+  describeRuntime(): Record<string, string> {
+    return {
+      authentication_mode: 'subscription_cli',
+      billing_mode: 'subscription',
+      model: detectConfiguredModel(),
+      cli_version: this.cliVersion ?? 'unknown',
+    }
+  }
+
   private errorResult(job: ClaimedJob, message: string, threadId?: string | null): ExecutionResult {
     return {
       exitCode: 1,

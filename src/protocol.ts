@@ -37,11 +37,11 @@ export class RunnerProtocol {
     }
   }
 
-  async heartbeat(): Promise<{ ok: boolean; paused?: boolean }> {
+  async heartbeat(payload?: { runtime_status?: Record<string, Record<string, string>> }): Promise<{ ok: boolean; paused?: boolean }> {
     const res = await fetch(`${this.baseUrl}/api/runner/heartbeat`, {
       method: 'POST',
       headers: this.headers(),
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload ?? {}),
     })
     return res.json()
   }

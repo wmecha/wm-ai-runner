@@ -111,6 +111,7 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
   readonly code = 'local_claude_code'
 
   private claudePath: string | null = null
+  private cliVersion: string | null = null
 
   async availability(): Promise<{ available: boolean; reason?: string }> {
     // Find claude binary
@@ -125,11 +126,22 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
       if (!version.stdout.toLowerCase().includes('claude') && !/^\d+\.\d+/.test(version.stdout.trim())) {
         return { available: false, reason: `Unexpected version output: ${version.stdout}` }
       }
+      this.cliVersion = version.stdout.trim() || null
     } catch (err) {
       return { available: false, reason: `claude --version failed: ${String(err)}` }
     }
 
     return { available: true }
+  }
+
+  /** Non-secret runtime descriptor for the heartbeat auth registry. */
+  describeRuntime(): Record<string, string> {
+    return {
+      authentication_mode: 'subscription_cli',
+      billing_mode: 'subscription',
+      model: 'unknown', // claude -p does not expose the configured model
+      cli_version: this.cliVersion ?? 'unknown',
+    }
   }
 
   async execute(

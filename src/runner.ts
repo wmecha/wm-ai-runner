@@ -23,7 +23,7 @@ export class Runner {
 
     while (!this.stopping) {
       try {
-        await this.protocol.heartbeat()
+        await this.protocol.heartbeat({ runtime_status: await this.runtimeStatus() })
         await this.pollCycle()
       } catch (err) {
         log('warn', `Poll cycle error: ${String(err)}`)
@@ -32,6 +32,41 @@ export class Runner {
     }
 
     log('info', 'Runner stopped.')
+  }
+
+  private runtimeStatusCache: { at: number; value: Record<string, Record<string, string>> } | null = null
+
+  /** Non-secret per-executor auth/availability registry for heartbeats. */
+  private async runtimeStatus(): Promise<Record<string, Record<string, string>>> {
+    const TTL = 60_000
+    if (this.runtimeStatusCache && Date.now() - this.runtimeStatusCache.at < TTL) {
+      return this.runtimeStatusCache.value
+    }
+    const value: Record<string, Record<string, string>> = {}
+    for (const [code, adapter] of this.adapters) {
+      try {
+        const avail = await adapter.availability()
+        const reason = (avail.reason ?? '').toLowerCase()
+        const state = avail.available
+          ? 'available'
+          : /auth/.test(reason) ? 'authentication_required'
+          : /quota|usage limit/.test(reason) ? 'quota_exhausted'
+          : /rate/.test(reason) ? 'rate_limited'
+          : /not found|install/.test(reason) ? 'offline'
+          : 'degraded'
+        value[code] = {
+          state,
+          quota_state: state === 'quota_exhausted' ? 'exhausted' : state === 'available' ? 'available' : 'unknown',
+          account_alias: process.env[`RUNNER_${code.toUpperCase()}_ACCOUNT_ALIAS`] ?? 'default',
+          last_auth_check: new Date().toISOString(),
+          ...(adapter.describeRuntime?.() ?? {}),
+        }
+      } catch (err) {
+        value[code] = { state: 'unknown', reason: String(err).slice(0, 200) }
+      }
+    }
+    this.runtimeStatusCache = { at: Date.now(), value }
+    return value
   }
 
   stop(): void {

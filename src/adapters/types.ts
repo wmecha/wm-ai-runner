@@ -24,4 +24,10 @@ export interface ExecutorAdapter {
 
   availability(): Promise<{ available: boolean; reason?: string }>
   execute(input: ExecutionInput, onProgress: (msg: string, pct?: number) => void): Promise<ExecutionResult>
+  /**
+   * Non-secret runtime descriptor for the heartbeat auth registry
+   * (authentication_mode, billing_mode, model, cli_version, account_alias).
+   * Must never include tokens, passwords, cookies, or credential payloads.
+   */
+  describeRuntime?(): Record<string, string>
 }
