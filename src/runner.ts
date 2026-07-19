@@ -146,6 +146,18 @@ export class Runner {
         }
       }
 
+      if (result.exitCode !== 0) {
+        // A non-zero exit is a FAILED attempt: report it as such so Task Ops
+        // can retry or fall back per the executor policy — never record a
+        // failure as a completed job.
+        await this.protocol.failJob(job_id, attempt_id, redactSecrets(result.logsSummary ?? `exit ${result.exitCode}`), {
+          logs_summary: redactSecrets(result.logsSummary ?? ''),
+          exit_code: result.exitCode,
+        })
+        log('warn', `[${job_id}] Attempt failed (exit ${result.exitCode}) — reported for retry/fallback`)
+        return
+      }
+
       await this.protocol.completeJob(job_id, attempt_id, result.exitCode, {
         logs_summary: redactSecrets(result.logsSummary ?? ''),
         git_branch: result.gitBranch,

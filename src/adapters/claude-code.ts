@@ -11,6 +11,7 @@
 import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { which } from '../util/which.js'
+import { classifyCodexFailure } from './codex.js'
 import type { ExecutorAdapter, ExecutionInput, ExecutionResult } from './types.js'
 import type { ClaimedJob } from '../protocol.js'
 
@@ -112,12 +113,22 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
 
   private claudePath: string | null = null
   private cliVersion: string | null = null
+  /** Set after an execute() classified as an auth failure: `claude auth status`
+   *  can report loggedIn:true while API calls 401 (expired OAuth), so the
+   *  adapter must also learn from real failures. Cleared after the cooldown
+   *  so a re-login (owner action: `claude auth login`) is picked up. */
+  private authFailedUntil = 0
+  private static AUTH_FAILURE_COOLDOWN_MS = 10 * 60 * 1000
 
   async availability(): Promise<{ available: boolean; reason?: string }> {
     // Find claude binary
     this.claudePath = await which('claude')
     if (!this.claudePath) {
       return { available: false, reason: '`claude` binary not found in PATH. Install Claude Code CLI.' }
+    }
+
+    if (Date.now() < this.authFailedUntil) {
+      return { available: false, reason: 'authentication_required: a recent run failed with an auth error — run `claude auth login` on this machine (owner action), or wait for the cooldown re-probe.' }
     }
 
     // Quick version check
@@ -129,6 +140,17 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
       this.cliVersion = version.stdout.trim() || null
     } catch (err) {
       return { available: false, reason: `claude --version failed: ${String(err)}` }
+    }
+
+    // Auth-status gate: catches logged-out outright. (An expired-but-cached
+    // session can still pass here — the post-failure cooldown covers that.)
+    try {
+      const auth = await runCommand(this.claudePath, ['auth', 'status'], { timeoutMs: 10000 })
+      if (/"loggedIn":\s*false|not logged in/i.test(auth.stdout + auth.stderr)) {
+        return { available: false, reason: 'authentication_required: claude CLI is not logged in — run `claude auth login` (owner action).' }
+      }
+    } catch {
+      // Older CLIs without `auth status` — fall through; execute() classifies.
     }
 
     return { available: true }
@@ -157,6 +179,7 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
     onProgress('Spawning claude -p…', 10)
 
     let fullOutput = ''
+    let stderrOutput = ''
     let exitCode = 0
 
     try {
@@ -167,6 +190,7 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
         onProgress(chunk.slice(0, 80).replace(/\n/g, ' '), pct)
       })
       exitCode = result.exitCode
+      stderrOutput = result.stderr
       if (result.exitCode !== 0 && !fullOutput.trim()) {
         throw new Error(`claude exited ${result.exitCode}: ${result.stderr.slice(0, 300)}`)
       }
@@ -180,6 +204,34 @@ export class ClaudeCodeAdapter implements ExecutorAdapter {
           content: String(err),
           metadata: { job_id: job.job_id, skill_code: job.skill_code },
         }],
+      }
+    }
+
+    // Classify failures even when the CLI printed the error to stdout and
+    // exited non-zero (e.g. "API Error: 401 … OAuth token has expired") —
+    // never package an auth/rate/quota error as a specialist deliverable.
+    if (exitCode !== 0 || /failed to authenticate|api error: 4\d\d/i.test(fullOutput)) {
+      const classification = classifyCodexFailure(exitCode, stderrOutput, [fullOutput.slice(0, 1000)])
+      if (classification.state !== 'unknown' || exitCode !== 0) {
+        if (classification.state === 'authentication_required') {
+          this.authFailedUntil = Date.now() + ClaudeCodeAdapter.AUTH_FAILURE_COOLDOWN_MS
+        }
+        const summary = `claude failure [${classification.state}] ${classification.reason}: ${fullOutput.slice(0, 400)}`
+        return {
+          exitCode: exitCode || 1,
+          logsSummary: summary,
+          artifacts: [{
+            artifact_type: 'error_log',
+            title: `Claude failure — ${classification.state}`,
+            content: summary,
+            metadata: {
+              job_id: job.job_id,
+              classification: classification.state,
+              retriable: classification.retriable,
+              skill_code: job.skill_code,
+            },
+          }],
+        }
       }
     }
 
